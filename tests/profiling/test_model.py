@@ -236,6 +236,29 @@ def test_decode_rps_is_zero_when_the_measured_minimum_batch_misses_the_slo():
     assert profile.decode_rps(0.1, 1000, 100) == 0.0
 
 
+@pytest.mark.parametrize(
+    ("output", "wait", "expected"),
+    [
+        (4, 0.0, 48 / (4 * 2**-5)),
+        (4, -1.0, 48 / (4 * 2**-5)),
+        (4, 0.25, 64 / (0.25 + 4 * 2**-5)),
+        (1000, 0.25, 48 / (1000 * 2**-5)),
+    ],
+    ids=["no-wait", "negative-wait", "seat-bound", "token-bound"],
+)
+def test_decode_rps_takes_the_lower_of_token_and_seat_rates(output, wait, expected):
+    # The token interval reaches the 2**-5 s TPOT target at 48 requests, below the limit of 64.
+    profile = Profile(
+        **measured(
+            tpot_slope=0.0, tpot_request_slope=2**-11, tpot_intercept=2**-7, decode_max_requests=64
+        )
+    )
+
+    rate = profile.decode_rps(2**-5, 512, output, first_token_wait_s=wait)
+
+    assert rate == pytest.approx(expected)
+
+
 def test_nominal_profile_states_four_figures():
     profile = nominal_profile(
         "e0", prefill_token_s=1e-4, token_interval_s=0.02, kv_capacity_tokens=8000, max_requests=16
