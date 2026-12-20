@@ -11,7 +11,7 @@ Profile estimates guide request placement and role changes. The scheduler uses t
 
 ## Prefill curve
 
-The prefill curve predicts how many seconds an engine needs to prefill a prompt of a given length. The scheduler combines the predicted prefill duration with the engine's existing prefill workload to calculate the prefill price.
+The prefill curve predicts how many seconds an engine needs to prefill a prompt of a given length. The scheduler adds that duration to the engine's active work and multiplies the sum by its [prefill correction](placement.md#prefill-correction) to calculate the prefill price.
 
 `narwhal-profile` measures cold prefill time at several prompt lengths and fits a quadratic to the median time at each length. Every coefficient is zero or greater:
 
@@ -192,13 +192,30 @@ The estimator checks for the following signs of recurrence.
 
 The prefill estimate depends on the layer type. Full attention counts every prompt token. Sliding-window and chunked attention count at most the window or chunk size. Compressed attention counts the window contribution plus one entry per compression-ratio group of tokens. Linear-attention and Mamba layers contribute no token-attention term.
 
-The estimate assumes a prefill rate of 100 TFLOPS for each GPU of the engine with the fewest GPUs, and a KV transfer rate by transport:
+The command estimates prefill time from the first applicable source, prints it in the output message, and writes it to `prefill_source`:
+
+- **`profile`**: On SSH hosts, the command uses profiles from a passing `profile` stage if its definition, outputs, and checked inputs match the current run. Every engine needs a profile, and the command uses the slowest engine's prefill time.
+- **`gpu_model`**: On SSH hosts, the command reads the GPU model from the engine hosts in the release's host image. It applies that model's rate to each GPU on the engine with the fewest GPUs.
+- **`default`**: The command applies 100 TFLOPS to each GPU on the engine with the fewest GPUs. It uses this rate on Kubernetes, when it cannot read a GPU model, or for unlisted GPU models.
+
+Each GPU model uses 40% of its slowest variant's dense BF16 peak. B200 engines prefilled a 16,382-token prompt of a 27B hybrid model at 38% to 44% of the B200 peak.
+
+| GPU model name | Dense BF16 peak | Prefill rate for each GPU |
+| --- | --- | --- |
+| `B200` or `GB200` | 2,250 TFLOPS | 900 TFLOPS |
+| `H100`, `H200` or `GH200` | 756 TFLOPS | 302.4 TFLOPS |
+| `A100` | 312 TFLOPS | 124.8 TFLOPS |
+
+The command estimates KV transfer time using these transport defaults:
 
 | Transfer path | Fixed delay | Rate |
 | --- | :---: | --- |
 | `ucx_rdma` | 0.05 s | 10 GB/s |
 | `ucx_tcp` | 0.3 s | 1.6 GB/s |
 | `ucx_tcp`, every engine on one SSH host | 0.05 s | 3 GB/s |
+| `ucx_tcp`, every engine on one SSH host with NVLink between their GPUs | 0.04 s | 12 GB/s |
+
+On SSH hosts, the command checks NVLink links across engine hosts, like `discover`, and writes the result to `nvlink`. Narwhal derives the NVLink row from first-token calibrations on one-host B200 fleets running vLLM and SGLang. Those calibrations exclude each pair's first transfer, which took up to 0.17 s. These defaults use the highest fitted delay (rounded up) and the lowest rate (rounded down).
 
 With `ucx_tcp` on one SSH host, the command prices the transfer from the run's [first-token calibration](#first-token-calibration) instead when all of these are true:
 
@@ -214,9 +231,11 @@ The command compares the budget with `spec.slo.ttftS`:
 - **`close`**: The budget is above the target by 25% or less. The command prints a warning and continues.
 - **`exceeds`**: The budget is above the target by more than 25%. The command fails and reports the longest calibration length that fits.
 
+The longest prompt that fits reserves 2 tokens of context for output. The engine context comes from [`CONTEXT_LENGTH`](../reference/configuration/engine-launch.md#launch-inputs), or defaults to the model's context capped at 16,384 tokens.
+
 When `spec.slo.ttftS` is unset, the verdict is `derived`: the command makes no comparison and reports the target that `fleet-limits` will derive, about 1.25 times the estimate.
 
-Measured budgets fell between the estimate divided by 1.25 and the estimate. For a large model whose prefill dominates the budget, the estimate was more than 25% above the measured budget.
+Measured budgets fell between the estimate divided by 1.25 and the estimate. For a large model whose prefill dominates the budget, the default prefill rate put the estimate more than 25% above the measured budget.
 
 ## Derived SLO targets
 

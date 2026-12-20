@@ -46,6 +46,8 @@ class EngineLauncher(ABC):
     fleet_settings: ClassVar[frozenset[str]] = frozenset({"KV_CACHE_DTYPE"})
     kv_cache_dtypes: ClassVar[tuple[str, ...]]
     intra_host_environment: ClassVar[Mapping[str, str]] = {}
+    # CLI flag for the NCCL rendezvous port, or None if the backend has no flag.
+    nccl_port_flag: ClassVar[str | None] = None
     attestation: ClassVar[ModuleType]
     dev: ClassVar[ModuleType]
 

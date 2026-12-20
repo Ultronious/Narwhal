@@ -183,6 +183,30 @@ SETTINGS: tuple[Setting, ...] = (
         "Samples before the decode correction applies",
     ),
     _s(
+        "controller.reactive.prefill_correction_min",
+        "decimal",
+        "1.0",
+        "Lowest prefill profile correction",
+    ),
+    _s(
+        "controller.reactive.prefill_correction_max",
+        "decimal",
+        "2.0",
+        "Highest prefill profile correction",
+    ),
+    _s(
+        "controller.reactive.prefill_correction_alpha",
+        "decimal",
+        "0.2",
+        "Smoothing of the prefill profile correction",
+    ),
+    _s(
+        "controller.reactive.prefill_correction_min_samples",
+        "int",
+        8,
+        "Minimum eligible prefill calls required for each correction update",
+    ),
+    _s(
         "controller.reactive.decode_recovery",
         "bool",
         False,
