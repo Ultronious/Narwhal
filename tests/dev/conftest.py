@@ -63,9 +63,9 @@ def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def port_base() -> int:
-    """First port of a free range of nine loopback ports."""
+    """First of nine free consecutive loopback ports below Linux's ephemeral range."""
     for _ in range(50):
-        base = random.randrange(20000, 60000)
+        base = random.randrange(20000, 32000)
         try:
             for port in range(base, base + 9):
                 with socket.socket() as probe:
